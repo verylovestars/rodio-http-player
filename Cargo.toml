@@ -1,0 +1,54 @@
+[package]
+name = "rodio-http-player"
+version = "0.1.0"
+edition = "2024"
+description = "Play audio from an HTTP URL with rodio: streaming decode, seek, position and end events"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/verylovestars/rodio-http-player"
+readme = "README.md"
+keywords = ["audio", "rodio", "streaming", "http", "player"]
+categories = ["multimedia::audio"]
+
+[features]
+# The fake engine. A *feature* rather than `#[cfg(test)]` because the consumer
+# that needs it is a downstream crate's test suite, not this crate's own, and a
+# `#[cfg(test)]` item is invisible across a crate boundary. Enable it only in
+# dev-dependencies so no fake reaches production.
+test-support = []
+
+[dependencies]
+# The decoder and the output device.
+#
+# `default-features = false` drops `recording` (which pulls `rtrb`), the
+# claxon/lewton/hound legacy decoders and `dither`. What is kept:
+#   playback        -> `cpal`, i.e. the output device. Not implied once defaults
+#                      are off, so it must be named.
+#   mp3             -> `symphonia/mp3`, which also switches on the whole
+#                      Symphonia backend and with it `DecoderBuilder`'s
+#                      settings — `with_byte_len` and `with_seekable` exist only
+#                      there. The `minimp3` alternative cannot seek at all.
+#   mp4             -> AAC in an MP4 container, which is what the file-info
+#                      endpoint hands back when it is not handing back MP3.
+#   symphonia-simd  -> `symphonia/opt-simd`, NEON on this machine. Symphonia is
+#                      declared by rodio with default features off, so SIMD is
+#                      off unless asked for.
+rodio = { version = "0.22.2", default-features = false, features = [
+    "playback",
+    "mp3",
+    "mp4",
+    "symphonia-simd",
+] }
+
+# The `Read + Seek` adapter over an HTTP body, so decoding starts on the first
+# bytes instead of after the last. `reqwest-rustls` keeps the TLS stack pure Rust.
+stream-download = { version = "0.24.3", default-features = false, features = [
+    "reqwest",
+    "reqwest-rustls",
+    "temp-storage",
+] }
+
+# `stream-download` runs its download on the ambient tokio runtime, and the caller
+# may not have one. This crate therefore owns a small runtime, see `net.rs`.
+tokio = { version = "1.52", features = ["rt-multi-thread"] }
+
+thiserror = "2.0"
